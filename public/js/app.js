@@ -411,13 +411,23 @@ function updateStatCards() {
   const s = state.stats;
   if (!s) return;
 
+  const totalPaket = s.ringkasan ? s.ringkasan.total_pekerjaan : s.total_pekerjaan;
+  const totalAnggaran = s.ringkasan ? s.ringkasan.total_anggaran : s.total_anggaran;
+
   const totalPaketEl = document.getElementById('statTotalPekerjaan');
-  if (totalPaketEl) totalPaketEl.textContent = `${s.ringkasan.total_pekerjaan} Paket`;
+  if (totalPaketEl && totalPaket !== undefined) {
+    totalPaketEl.textContent = `${totalPaket}`;
+  }
 
   const totalAnggaranEl = document.getElementById('statTotalAnggaran');
-  if (totalAnggaranEl) {
-    const totalTriliun = (s.ringkasan.total_anggaran / 1e12).toFixed(2);
-    totalAnggaranEl.textContent = `Rp ${totalTriliun.replace('.', ',')} T`;
+  if (totalAnggaranEl && totalAnggaran !== undefined) {
+    if (totalAnggaran >= 1e12) {
+      const totalTriliun = (totalAnggaran / 1e12).toFixed(2);
+      totalAnggaranEl.textContent = `Rp ${totalTriliun.replace('.', ',')} T`;
+    } else {
+      const totalMiliar = (totalAnggaran / 1e9).toFixed(2);
+      totalAnggaranEl.textContent = `Rp ${totalMiliar.replace('.', ',')} M`;
+    }
   }
 }
 
@@ -481,7 +491,7 @@ function setKecamatanFilter(kecName) {
       }
 
       // Calculate totals for this kecamatan
-      const subProjects = state.pekerjaan.filter(p => (p.kecamatan || '').toLowerCase() === kecName.toLowerCase());
+      const subProjects = state.pekerjaan.filter(p => (p.kecamatan || '').toLowerCase().includes(kecName.toLowerCase()));
       const totalBudget = subProjects.reduce((acc, p) => acc + (p.kebutuhan_anggaran || 0), 0);
       const budgetM = (totalBudget / 1e9).toFixed(1);
 
@@ -492,14 +502,14 @@ function setKecamatanFilter(kecName) {
     }
   }
 
-  // If map exists, trigger polygon focus
+  // If map exists, trigger polygon focus without circular callback
   if (kecName !== 'all') {
     if (typeof window.focusKecamatan === 'function') {
-      window.focusKecamatan(kecName);
+      window.focusKecamatan(kecName, null, false);
     }
   } else {
     if (typeof window.resetMapToDemak === 'function') {
-      window.resetMapToDemak();
+      window.resetMapToDemak(false);
     }
   }
 
@@ -645,12 +655,16 @@ function getFilteredProjects() {
     // Search filter
     if (state.filters.search && state.filters.search.trim() !== '') {
       const q = state.filters.search.toLowerCase().trim();
+      const numQuery = q.replace(/[^0-9]/g, '');
       const matches = (p.nama_pekerjaan || '').toLowerCase().includes(q) ||
         (p.ruas || '').toLowerCase().includes(q) ||
         (p.kecamatan || '').toLowerCase().includes(q) ||
         (p.bidang || '').toLowerCase().includes(q) ||
         (p.sub_bidang || '').toLowerCase().includes(q) ||
-        (p.keterangan || '').toLowerCase().includes(q);
+        (p.keterangan || '').toLowerCase().includes(q) ||
+        (p.kelompok_prioritas || '').toLowerCase().includes(q) ||
+        (p.tahun_pelaksanaan || '').toLowerCase().includes(q) ||
+        (numQuery && p.no_ruas !== undefined && String(p.no_ruas) === numQuery);
       if (!matches) return false;
     }
 
@@ -669,7 +683,9 @@ function applySort(list) {
   const sorted = [...list];
   const sortMode = state.sortBy || 'default';
 
-  if (sortMode === 'tahun-asc') {
+  if (sortMode === 'default') {
+    sorted.sort((a, b) => (a.no_ruas || 9999) - (b.no_ruas || 9999));
+  } else if (sortMode === 'tahun-asc') {
     sorted.sort((a, b) => getEarliestYear(a) - getEarliestYear(b));
   } else if (sortMode === 'tahun-desc') {
     sorted.sort((a, b) => getEarliestYear(b) - getEarliestYear(a));
@@ -810,27 +826,45 @@ function renderPublicTable(filteredList = null) {
           <div class="text-[11px] text-slate-500 mt-0.5">${item.sub_bidang || '-'}</div>
         </td>
         <td>
-          <div class="font-bold text-slate-900 text-sm">${item.nama_pekerjaan}</div>
-          <div class="text-xs text-slate-500 mt-0.5">Ruas / Lokasi: <span class="font-medium text-slate-700">${item.ruas || '-'}</span></div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${item.no_ruas ? `<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-mono text-[10px] font-bold">Ruas #${item.no_ruas}</span>` : ''}
+            <div class="font-bold text-slate-900 text-sm">${item.nama_pekerjaan}</div>
+          </div>
+          <div class="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+            <span>Ruas / Lokasi: <span class="font-medium text-slate-700">${item.ruas || '-'}</span></span>
+            ${item.panjang_total_km ? `<span>• Panjang: <b>${item.panjang_total_km.toFixed(2)} km</b></span>` : ''}
+            ${item.kemantapan !== undefined ? `<span>• Mantap: <b class="${item.kemantapan >= 0.9 ? 'text-emerald-600' : (item.kemantapan >= 0.8 ? 'text-amber-600' : 'text-rose-600')}">${(item.kemantapan * 100).toFixed(1)}%</b></span>` : ''}
+          </div>
         </td>
         <td>
           <span class="font-semibold text-slate-800 text-xs">${item.kecamatan}</span>
         </td>
         <td class="text-center">
           <span class="inline-block px-2 py-0.5 rounded text-[11px] font-bold ${item.prioritas === 1 ? 'bg-rose-100 text-rose-700' : (item.prioritas === 2 ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700')}">
-            P-${item.prioritas || 2}
+            ${item.kelompok_prioritas || `P-${item.prioritas || 2}`}
           </span>
         </td>
         <td>
           <span class="font-mono font-bold text-blue-900 text-xs">${budgetFormatted}</span>
         </td>
         <td class="text-center font-mono text-xs font-semibold text-slate-700">
-          ${yearsDisplay}
+          ${item.tahun_pelaksanaan || yearsDisplay}
         </td>
-        <td class="text-center">
-          <button onclick="viewProjectDetail('${item.id}')" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 text-xs font-bold rounded-lg transition-colors border border-blue-200">
-            Detail
-          </button>
+        <td class="text-center whitespace-nowrap">
+          <div class="flex items-center justify-center gap-1">
+            <button onclick="viewProjectDetail('${item.id}')" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 text-xs font-bold rounded-lg transition-colors border border-blue-200">
+              Detail
+            </button>
+            ${item.no_ruas ? `
+              <button onclick="window.focusRuasOnMap(${item.no_ruas})" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 text-xs font-bold rounded-lg transition-colors border border-emerald-200" title="Fokuskan garis ruas di peta KML">
+                Peta
+              </button>
+            ` : `
+              <button onclick="window.focusProjectOnMap('${item.id}')" class="px-2 py-1 bg-sky-50 hover:bg-sky-600 hover:text-white text-sky-700 text-xs font-bold rounded-lg transition-colors border border-sky-200" title="Fokuskan titik di peta">
+                Peta
+              </button>
+            `}
+          </div>
         </td>
       </tr>
     `;
@@ -871,53 +905,129 @@ function viewProjectDetail(id) {
 
   bodyEl.innerHTML = `
     <div class="space-y-4 text-xs text-slate-700">
-      <div class="flex items-center gap-2">
-        <span class="px-2.5 py-0.5 rounded-full font-bold border ${badgeColor}">
-          ${item.bidang}
-        </span>
-        <span class="text-slate-500 font-semibold">• Sub-Bidang: ${item.sub_bidang || '-'}</span>
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full font-bold border ${badgeColor}">
+            ${item.bidang}
+          </span>
+          <span class="text-slate-500 font-semibold">• Sub-Bidang: ${item.sub_bidang || '-'}</span>
+          ${item.no_ruas ? `<span class="px-2 py-0.5 rounded bg-blue-900 text-white font-mono font-bold text-[11px]">Ruas #${item.no_ruas}</span>` : ''}
+        </div>
+        ${item.kelompok_prioritas ? `
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${item.kelompok_prioritas === 'Prioritas 1' ? 'bg-rose-100 text-rose-800 border border-rose-300' : (item.kelompok_prioritas === 'Prioritas 2' ? 'bg-blue-100 text-blue-800 border border-blue-300' : 'bg-slate-100 text-slate-800 border border-slate-300')}">
+            ${item.kelompok_prioritas}
+          </span>
+        ` : ''}
       </div>
 
-      <div class="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200">
+      <!-- General Info -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 bg-slate-50 rounded-2xl border border-slate-200">
         <div>
-          <span class="text-[11px] text-slate-500 block">Kecamatan:</span>
+          <span class="text-[10px] text-slate-500 uppercase font-semibold block">Kecamatan:</span>
           <span class="font-bold text-slate-900">${item.kecamatan}</span>
         </div>
         <div>
-          <span class="text-[11px] text-slate-500 block">Ruas / Lokasi:</span>
+          <span class="text-[10px] text-slate-500 uppercase font-semibold block">Ruas / Lokasi:</span>
           <span class="font-bold text-slate-900">${item.ruas || '-'}</span>
         </div>
         <div>
-          <span class="text-[11px] text-slate-500 block">Panjang Total:</span>
-          <span class="font-bold text-slate-900 font-mono">${item.panjang_total_km ? item.panjang_total_km + ' Km' : (item.panjang_m ? item.panjang_m + ' m' : '-')}</span>
+          <span class="text-[10px] text-slate-500 uppercase font-semibold block">Panjang Ruas:</span>
+          <span class="font-bold text-slate-900 font-mono">${item.panjang_total_km ? item.panjang_total_km.toFixed(3) + ' Km' : (item.panjang_m ? item.panjang_m + ' m' : '-')}</span>
         </div>
         <div>
-          <span class="text-[11px] text-slate-500 block">Tingkat Prioritas:</span>
-          <span class="font-bold text-blue-800">Prioritas ${item.prioritas || 2}</span>
+          <span class="text-[10px] text-slate-500 uppercase font-semibold block">Status Kemantapan:</span>
+          <span class="font-bold ${item.kemantapan >= 0.9 ? 'text-emerald-700' : (item.kemantapan >= 0.8 ? 'text-amber-700' : 'text-rose-700')}">
+            ${item.kemantapan !== undefined ? (item.kemantapan * 100).toFixed(1) + '%' : '-'}
+          </span>
         </div>
       </div>
 
-      <div class="p-3 bg-blue-50/60 rounded-2xl border border-blue-200">
-        <span class="text-[11px] text-blue-950 font-bold block mb-1">Total Kebutuhan Anggaran:</span>
-        <div class="text-xl font-extrabold text-blue-900 font-mono">${budgetTotal}</div>
+      ${item.bidang === 'Bina Marga' ? `
+        <!-- Spesifikasi Teknis & Kondisi Lapangan DD1 / SDI -->
+        <div class="p-3 bg-white rounded-2xl border border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between text-[11px] font-bold text-slate-900 border-b border-slate-100 pb-1.5">
+            <span>Kondisi Lapangan & Perkerasan (Survei SDI):</span>
+            <span class="text-slate-500 font-normal">Lebar Rencana: <b>${item.lebar_rencana || '-'}m</b> (${item.mutu_beton || '-'})</span>
+          </div>
+          
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+            <div class="p-2 rounded-xl bg-emerald-50 border border-emerald-200">
+              <div class="text-[10px] text-emerald-800 font-semibold">Baik (Mantap)</div>
+              <div class="font-bold text-emerald-950 font-mono">${(item.kondisi_baik_km || 0).toFixed(3)} km</div>
+            </div>
+            <div class="p-2 rounded-xl bg-amber-50 border border-amber-200">
+              <div class="text-[10px] text-amber-800 font-semibold">Sedang (Mantap)</div>
+              <div class="font-bold text-amber-950 font-mono">${(item.kondisi_sedang_km || 0).toFixed(3)} km</div>
+            </div>
+            <div class="p-2 rounded-xl bg-orange-50 border border-orange-200">
+              <div class="text-[10px] text-orange-800 font-semibold">Rusak Ringan</div>
+              <div class="font-bold text-orange-950 font-mono">${(item.rusak_ringan_km || 0).toFixed(3)} km</div>
+            </div>
+            <div class="p-2 rounded-xl bg-rose-50 border border-rose-200">
+              <div class="text-[10px] text-rose-800 font-semibold">Rusak Berat</div>
+              <div class="font-bold text-rose-950 font-mono">${(item.rusak_berat_km || 0).toFixed(3)} km</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-1">
+            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+              <span class="text-[10px] text-slate-500 block">Tidak Mantap:</span>
+              <b class="text-rose-700 font-mono">${(item.tidak_mantap_km || 0).toFixed(3)} km (${((item.tidak_mantap_persen || 0) * 100).toFixed(1)}%)</b>
+            </div>
+            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+              <span class="text-[10px] text-slate-500 block">Skor Komposit & Ranking:</span>
+              <b class="text-blue-900">${item.skor_komposit !== undefined ? item.skor_komposit.toFixed(1) : '-'} (Rank #${item.rank_komposit || '-'})</b>
+            </div>
+            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+              <span class="text-[10px] text-slate-500 block">Target Pelaksanaan:</span>
+              <b class="text-emerald-700">TA ${item.tahun_pelaksanaan || '-'}</b>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="p-3 bg-blue-50/60 rounded-2xl border border-blue-200 flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <span class="text-[10px] text-blue-950 font-bold block">Kebutuhan Anggaran Skenario A (Beton Penuh):</span>
+          <div class="text-xl font-extrabold text-blue-900 font-mono">${budgetTotal}</div>
+        </div>
+        ${item.kebutuhan_skenario_b ? `
+          <div class="text-right">
+            <span class="text-[10px] text-slate-500 font-medium block">Skenario B (RR Aspal):</span>
+            <div class="text-xs font-bold text-slate-700 font-mono">Rp ${new Intl.NumberFormat('id-ID').format(item.kebutuhan_skenario_b)}</div>
+          </div>
+        ` : ''}
       </div>
 
       <div>
-        <h5 class="font-bold text-slate-900 mb-2">Rincian Alokasi Multi-Tahun</h5>
-        <div class="bg-white border border-slate-200 rounded-2xl p-3">
+        <h5 class="font-bold text-slate-900 mb-2 flex items-center justify-between">
+          <span>Rincian Rencana Alokasi Multi-Tahun</span>
+          <span class="text-[11px] text-slate-500 font-normal">Target Pacing Rp 50 M / Tahun</span>
+        </h5>
+        <div class="bg-white border border-slate-200 rounded-2xl p-3 max-h-48 overflow-y-auto">
           ${yearsBreakdown || '<p class="text-slate-400">Tidak ada rincian tahun.</p>'}
         </div>
       </div>
 
       ${item.keterangan ? `
         <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200">
-          <span class="text-[11px] text-slate-500 font-bold block mb-0.5">Catatan Teknis:</span>
-          <p class="text-slate-700 leading-relaxed">${item.keterangan}</p>
+          <span class="text-[11px] text-slate-500 font-bold block mb-0.5">Catatan Teknis & Analisis Kemantapan:</span>
+          <p class="text-slate-700 leading-relaxed text-[11px]">${item.keterangan}</p>
         </div>
       ` : ''}
 
-      <div class="pt-3 border-t border-slate-200 flex justify-end">
-        <button onclick="closeModal('projectDetailModal')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition-colors">
+      <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
+        ${item.no_ruas ? `
+          <button onclick="closeModal('projectDetailModal'); window.focusRuasOnMap(${item.no_ruas});" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-sm text-xs">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span>Fokuskan Ruas di Peta (Garis KML)</span>
+          </button>
+        ` : `
+          <button onclick="closeModal('projectDetailModal'); window.focusProjectOnMap('${item.id}');" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-colors flex items-center gap-1.5 shadow-sm text-xs">
+            <span>Fokuskan Titik di Peta</span>
+          </button>
+        `}
+        <button onclick="closeModal('projectDetailModal')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition-colors text-xs">
           Tutup
         </button>
       </div>
@@ -1407,11 +1517,22 @@ function renderInternalTable(filteredList = null) {
           <div class="text-[11px] text-slate-500 mt-0.5">${item.sub_bidang || '-'}</div>
         </td>
         <td>
-          <div class="font-bold text-slate-900 text-sm">${item.nama_pekerjaan}</div>
-          <div class="text-xs text-slate-500 mt-0.5">Ruas: ${item.ruas || '-'} • Prioritas ${item.prioritas || 2}</div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${item.no_ruas ? `<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-mono text-[10px] font-bold">Ruas #${item.no_ruas}</span>` : ''}
+            <div class="font-bold text-slate-900 text-sm">${item.nama_pekerjaan}</div>
+          </div>
+          <div class="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+            <span>Ruas: ${item.ruas || '-'}</span>
+            ${item.panjang_total_km ? `<span>• <b>${item.panjang_total_km.toFixed(2)} km</b></span>` : ''}
+            ${item.kemantapan !== undefined ? `<span>• Mantap: <b class="${item.kemantapan >= 0.9 ? 'text-emerald-600' : (item.kemantapan >= 0.8 ? 'text-amber-600' : 'text-rose-600')}">${(item.kemantapan * 100).toFixed(1)}%</b></span>` : ''}
+            <span class="font-semibold text-slate-700">• ${item.kelompok_prioritas || `Prioritas ${item.prioritas || 2}`}</span>
+          </div>
         </td>
         <td><span class="text-xs font-bold text-slate-800">${item.kecamatan}</span></td>
-        <td><span class="text-xs font-mono font-bold text-blue-900">${totalBudget}</span></td>
+        <td>
+          <div class="text-xs font-mono font-bold text-blue-900">${totalBudget}</div>
+          <div class="text-[10px] text-slate-500 font-semibold">${item.tahun_pelaksanaan ? `Target: TA ${item.tahun_pelaksanaan}` : ''}</div>
+        </td>
         <td>
           <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200">
             ${item.status || 'Direncanakan'}
@@ -1419,9 +1540,14 @@ function renderInternalTable(filteredList = null) {
         </td>
         <td class="text-right whitespace-nowrap pr-4">
           <div class="flex items-center justify-end gap-1.5">
-            <button onclick="viewProjectDetail('${item.id}')" title="Detail" class="p-1.5 bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 rounded-lg transition-colors border border-slate-300">
+            <button onclick="viewProjectDetail('${item.id}')" title="Detail Perencanaan" class="p-1.5 bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 rounded-lg transition-colors border border-slate-300">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
             </button>
+            ${item.no_ruas ? `
+              <button onclick="window.focusRuasOnMap(${item.no_ruas})" title="Fokuskan Garis Ruas di Peta" class="p-1.5 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 rounded-lg transition-colors border border-emerald-300">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+              </button>
+            ` : ''}
             <button onclick="openEditPekerjaanModal('${item.id}')" title="Edit" class="p-1.5 bg-slate-100 hover:bg-amber-600 hover:text-white text-amber-700 rounded-lg transition-colors border border-slate-300">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
             </button>

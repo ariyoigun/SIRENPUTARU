@@ -141,10 +141,10 @@
           <div class="glass-card bg-slate-900/80 border-slate-700/60 p-4 rounded-2xl shadow-lg">
             <div class="text-xs text-slate-400 font-medium mb-1">Total Titik Perencanaan</div>
             <div class="text-2xl font-black text-white flex items-baseline gap-1">
-              <span id="statTotalPekerjaan">230+</span>
+              <span id="statTotalPekerjaan">424</span>
               <span class="text-xs text-emerald-400 font-semibold">Paket</span>
             </div>
-            <div class="text-[11px] text-slate-400 mt-1">Jalan, Jembatan, SDA & Bangunan</div>
+            <div class="text-[11px] text-slate-400 mt-1">251 Ruas Jalan, SDA & Bangunan</div>
           </div>
 
           <div class="glass-card bg-slate-900/80 border-slate-700/60 p-4 rounded-2xl shadow-lg">
@@ -169,9 +169,50 @@
     </section>
 
     <!-- INTERACTIVE GIS MAP SECTION -->
-    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-20 mb-12">
+    <section id="mapSection" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-20 mb-12">
       <div class="bg-white rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden">
         
+        <!-- KEMANTAPAN JALAN KABUPATEN DEMAK (EXECUTIVE KPI STRIP) -->
+        <div class="px-4 sm:px-6 py-4 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white border-b border-blue-900/60 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-600/30 border border-blue-400/30 flex items-center justify-center text-sky-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-sky-300 uppercase tracking-wider flex items-center gap-2">
+                <span>Profil Kemantapan Jalan Kabupaten Demak</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">Survei SDI 2025/2026</span>
+              </div>
+              <div class="text-xs text-slate-300 mt-0.5">
+                Panjang Total: <b class="text-white">909,58 km</b> (251 Ruas) • Target Kemantapan 100%: <b class="text-amber-300 font-mono">TA 2041</b>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 sm:gap-3 flex-wrap text-xs">
+            <!-- Kemantapan -->
+            <div class="bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700/80">
+              <div class="text-[10px] text-slate-400 font-medium">Tingkat Kemantapan</div>
+              <div class="text-sm font-extrabold text-emerald-400 font-mono">83,92% <span class="text-[10px] text-slate-300 font-normal">(763,33 km)</span></div>
+            </div>
+            <!-- Rusak Ringan -->
+            <div class="bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700/80">
+              <div class="text-[10px] text-slate-400 font-medium">Rusak Ringan</div>
+              <div class="text-sm font-extrabold text-amber-400 font-mono">87,30 km</div>
+            </div>
+            <!-- Rusak Berat -->
+            <div class="bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700/80">
+              <div class="text-[10px] text-slate-400 font-medium">Rusak Berat</div>
+              <div class="text-sm font-extrabold text-rose-400 font-mono">58,95 km</div>
+            </div>
+            <!-- Kebutuhan Skenario A -->
+            <div class="bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700/80">
+              <div class="text-[10px] text-slate-400 font-medium">Kebutuhan Skenario A</div>
+              <div class="text-sm font-extrabold text-sky-400 font-mono">Rp 740,45 M</div>
+            </div>
+          </div>
+        </div>
+
         <!-- Map Control Bar -->
         <div class="p-4 sm:p-6 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
